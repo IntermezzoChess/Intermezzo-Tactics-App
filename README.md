@@ -1,4 +1,4 @@
-# Intermezzo
+# Intermezzo™
 
 Intermezzo is a free chess tactics trainer that runs in a web browser. It builds a fixed set of puzzles at your level, has you solve the same set over several cycles, and brings back the puzzles you miss on a spaced-review schedule.
 

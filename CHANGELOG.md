@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.1 — 2026-12-05
+
+- Intermezzo™ now carries the trademark symbol in the app heading and on first use in the documentation.
+- Player profile dialog: the "Reset player & set" button stays on one line and lines up with the other buttons.
+
 ## 1.0.0 — 2026-12-05
 
 First public release of Intermezzo, a tactics-only chess trainer.

@@ -1,4 +1,4 @@
-const CACHE = 'imz-v1.0.0-20261205-1600';
+const CACHE = 'imz-v1.0.1-20261205-1635';
 // Bump CACHE on every release. Same-origin app files are fetched network-first so an edited
 // styles.css/app.js is picked up on the next reload while online; the cache is the offline fallback.
 const LOCAL = [

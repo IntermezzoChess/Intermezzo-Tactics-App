@@ -3,8 +3,8 @@
 
   const CHESSGROUND_URL = 'https://cdn.jsdelivr.net/npm/@lichess-org/chessground@10.1.1/dist/chessground.min.js';
   const CHESSJS_URL = 'https://cdn.jsdelivr.net/npm/chess.js@1.4.0/dist/esm/chess.js';
-  const TRAINER_VERSION = '1.0.0';
-  const TRAINER_BUILD = '20261205-1600';
+  const TRAINER_VERSION = '1.0.1';
+  const TRAINER_BUILD = '20261205-1635';
   const SET_ALGORITHM_VERSION = 'wp-gen-5';
   const BANK = window.CTT_BANK || { version: 'missing', candidates: [] };
   const candidates = Array.isArray(BANK.candidates) ? BANK.candidates : [];

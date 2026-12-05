@@ -545,3 +545,12 @@ body.layout-wide .dash-col > .history-wrap { flex:0 1 auto; min-height:90px; max
 .ana-mv-later { opacity:.55; }
 body.layout-wide .board-card { grid-template-areas:"meta meta" "board side" "board info" "board nav" "ctl ctl"; grid-template-rows:auto auto auto 1fr auto; }
 body.layout-wide #anaNav { grid-area:nav; align-self:start; }
+
+/* v1.0.1: Player profile dialog buttons. "Reset player & set" stays on one line and lines up with the first row of the
+   other buttons; the dialog is wide enough for all four on one row when the window allows. */
+@media (min-width:681px) {
+  .player-dialog { width:min(860px,94vw); }
+  .player-dialog .dialog-actions { align-items:flex-start; }
+  .player-dialog .dialog-actions .button { white-space:nowrap; }
+}
+.topbar h1 .tm { font-size:.45em; font-weight:500; vertical-align:super; margin-left:.08em; }
