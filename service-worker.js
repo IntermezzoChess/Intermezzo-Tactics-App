@@ -1,9 +1,9 @@
-const CACHE = 'imz-v1.0.1-20261205-1635';
+const CACHE = 'imz-v1.0.2-20261205-1645';
 // Bump CACHE on every release. Same-origin app files are fetched network-first so an edited
 // styles.css/app.js is picked up on the next reload while online; the cache is the offline fallback.
 const LOCAL = [
   './','./index.html','./styles.css','./app.js','./candidate_bank.js','./stockfish_engine.js','./manifest.webmanifest',
-  './favicon.ico','./assets/app-icon.ico','./assets/app-icon-64.png','./assets/app-icon-192.png','./assets/app-icon-256.png','./assets/app-icon-512.png',
+  './favicon.ico','./assets/app-icon.ico','./assets/app-icon-header.png','./assets/app-icon-64.png','./assets/app-icon-192.png','./assets/app-icon-256.png','./assets/app-icon-512.png',
   './assets/pieces/modern/bB.svg',
   './assets/pieces/modern/bK.svg',
   './assets/pieces/modern/bN.svg',

@@ -554,3 +554,10 @@ body.layout-wide #anaNav { grid-area:nav; align-self:start; }
   .player-dialog .dialog-actions .button { white-space:nowrap; }
 }
 .topbar h1 .tm { font-size:.45em; font-weight:500; vertical-align:super; margin-left:.08em; }
+
+/* v1.0.2: app icon to the left of the name. */
+.brand { display:flex; align-items:center; gap:12px; min-width:0; }
+.brand-icon { width:44px; height:44px; border-radius:9px; flex:0 0 auto; }
+body.layout-wide .topbar > .brand { align-items:center; flex-wrap:nowrap; gap:12px; }
+body.layout-wide .brand-text { display:flex; align-items:baseline; gap:14px; flex-wrap:wrap; min-width:0; }
+body.layout-wide .brand-icon { width:34px; height:34px; border-radius:7px; }
