@@ -1,0 +1,551 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="color-scheme" content="dark light" />
+  <meta name="theme-color" content="#161d24" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" type="image/x-icon" sizes="16x16 24x24 32x32 48x48 64x64 128x128 256x256" href="favicon.ico" />
+  <link rel="icon" type="image/png" sizes="192x192" href="assets/app-icon-192.png" />
+  <link rel="apple-touch-icon" href="assets/app-icon-192.png" />
+  <title>Intermezzo — chess tactics trainer</title>
+
+  <!-- Chessground/chess.js are fetched from jsDelivr on first launch and cached by the service worker on HTTPS deployments for later offline use. -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@lichess-org/chessground@10.1.1/assets/chessground.base.css" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@lichess-org/chessground@10.1.1/assets/chessground.brown.css" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@lichess-org/chessground@10.1.1/assets/chessground.cburnett.css" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div>
+        <div class="eyebrow">Chess tactics · Spaced repetition · v1.0.0</div>
+        <h1>Intermezzo</h1>
+      </div>
+      <div class="top-actions">
+        <button id="gettingStartedBtn" class="button secondary">How to get started</button>
+        <button id="playerBtn" class="button secondary">Profile</button>
+        <button id="settingsBtn" class="button secondary">Settings</button>
+        <details class="data-menu">
+          <summary class="button secondary">Data</summary>
+          <div class="data-menu-panel" role="menu" aria-label="Data options">
+            <button id="exportCsvBtn" class="data-menu-item" role="menuitem">Export solving history</button>
+            <button id="exportJsonBtn" class="data-menu-item" role="menuitem">Export backup</button>
+            <button id="importJsonBtn" class="data-menu-item" role="menuitem">Import backup</button>
+          </div>
+        </details>
+        <input id="importJsonFile" type="file" accept="application/json,.json" hidden />
+      </div>
+    </header>
+
+    <main class="main-grid">
+      <section class="board-card">
+        <div class="board-meta">
+          <div>
+            <span class="label">Mode</span>
+            <strong id="modeValue" hidden>Idle</strong>
+            <select id="trainingModeSelect" class="mode-select" aria-label="Training mode" title="Choose what to train">
+              <option value="tactics">Tactics</option>
+            </select>
+          </div>
+          <div>
+            <span class="label">Puzzle</span>
+            <strong id="progressValue">—</strong>
+          </div>
+          <div>
+            <span class="label">Puzzle Rating</span>
+            <strong id="puzzleRatingValue" title="Lichess difficulty rating of this puzzle.">—</strong>
+          </div>
+          <div>
+            <span class="label">Puzzle time</span>
+            <strong id="puzzleTimer">0:00</strong>
+          </div>
+        </div>
+
+        <div id="boardStage" class="board-stage board-size-auto board-theme-brown piece-set-cburnett">
+          <div id="board" class="cg-wrap"></div>
+          <div id="loadingOverlay" class="loading-overlay">
+            <div class="spinner"></div>
+            <div id="loadingText">Loading Chessground…</div>
+          </div>
+          <div id="pausedOverlay" class="paused-overlay" hidden>
+            <strong>Paused</strong>
+            <span>The board is hidden while the session clock is stopped.</span>
+          </div>
+        </div>
+
+        <div id="homePanel" class="home-panel">
+          <div class="home-copy">
+            <strong id="homeTitle">Set up a player profile</strong>
+            <span id="homeSubtitle">Enter an approximate playing rating, then calibrate or generate a set.</span>
+            <div id="cycleProgress" class="cycle-bar home-cycle-bar" aria-hidden="true" hidden></div>
+          </div>
+          <div class="home-actions">
+            <button id="startPositionalBtn" class="button primary" hidden>Start session</button>
+            <button id="startMixedBtn" class="button primary" hidden>Start mixed session</button>
+            <button id="setupPlayerBtn" class="button primary">Set up player</button>
+            <button id="resumeSessionBtn" class="button primary" hidden>Resume session</button>
+            <button id="startNewSessionBtn" class="button secondary" hidden>Start new training session</button>
+            <button id="startTrainingBtn" class="button primary" hidden>Start training</button>
+            <button id="nextCycleBtn" class="button primary" hidden>Start next cycle</button>
+            <button id="startCalibrationBtn" class="button secondary" hidden>Calibrate</button>
+            <button id="generateSetBtn" class="button secondary" hidden>Generate 240-puzzle set</button>
+            <button id="startReviewBtn" class="button secondary" hidden>Review due</button>
+            <button id="startTransferBtn" class="button secondary" hidden>Start progress check</button>
+            <button id="createNextSetBtn" class="button primary" hidden>Create next set</button>
+            <button id="continueCurrentSetBtn" class="button secondary" hidden>Continue current set</button>
+          </div>
+        </div>
+
+        <div id="feedback" class="feedback neutral" aria-live="polite" hidden></div>
+        <div id="puzzleInfo" class="puzzle-info" hidden></div>
+        <div id="anaNav" class="ana-nav" role="group" aria-label="Replay the analysis moves" hidden>
+          <button type="button" class="ana-nav-btn" data-ananav="start" title="Go to the start (Home)" aria-label="Go to the start"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><rect x="4.5" y="5" width="2.6" height="14" rx=".6"/><path d="M19.5 5.4v13.2a.6.6 0 0 1-.94.5L8.9 12.5a.6.6 0 0 1 0-1l9.66-6.6a.6.6 0 0 1 .94.5z"/></svg></button>
+          <button type="button" class="ana-nav-btn" data-ananav="prev" title="One move back (←)" aria-label="One move back"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path d="M17.5 5.4v13.2a.6.6 0 0 1-.94.5L6.9 12.5a.6.6 0 0 1 0-1l9.66-6.6a.6.6 0 0 1 .94.5z"/></svg></button>
+          <button type="button" class="ana-nav-btn" data-ananav="next" title="One move forward (→)" aria-label="One move forward"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path d="M6.5 5.4v13.2a.6.6 0 0 0 .94.5l9.66-6.6a.6.6 0 0 0 0-1L7.44 4.9a.6.6 0 0 0-.94.5z"/></svg></button>
+          <button type="button" class="ana-nav-btn" data-ananav="end" title="Go to the end (End)" aria-label="Go to the end"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><rect x="16.9" y="5" width="2.6" height="14" rx=".6"/><path d="M4.5 5.4v13.2a.6.6 0 0 0 .94.5l9.66-6.6a.6.6 0 0 0 0-1L5.44 4.9a.6.6 0 0 0-.94.5z"/></svg></button>
+          <span id="anaNavCount" class="ana-nav-count"></span>
+        </div>
+
+        <div class="solve-actions">
+          <div class="solve-actions-left">
+            <button id="restartPuzzleBtn" class="button ghost" disabled title="Restart the current puzzle">Restart</button>
+            <button id="flagPuzzleBtn" class="button ghost" disabled title="Mark this puzzle as unsuitable for training; it is never selected again. Before solving, it is replaced now with a similar puzzle. After solving, your result is kept and (in a tactics set) it is replaced from the next cycle.">Flag</button>
+            <button id="hintBtn" class="button secondary" disabled>Hint</button>
+            <button id="analyzeBtn" class="button secondary" disabled title="Analysis board: move pieces for either side; Stockfish evaluation on request (before answering it counts the puzzle as failed)">Analyze</button>
+            <button id="pauseSessionBtn" class="button secondary" disabled>Pause</button>
+            <button id="endSessionBtn" class="button danger-outline" disabled title="End the session now; completed puzzles are saved">End</button>
+          </div>
+          <button id="nextPuzzleBtn" class="button primary" disabled>Next puzzle</button>
+        </div>
+      </section>
+
+      <aside class="dashboard-card">
+        <div class="dashboard-title-row">
+          <h2>Player & plan</h2>
+        </div>
+
+        <div class="dash-cols">
+        <div class="dash-col dash-col-main">
+
+        <section id="anaPanel" class="ana-panel" aria-live="polite" hidden></section>
+
+        <section id="posPanel" class="pos-panel" aria-live="polite" hidden>
+          <div class="pos-head">
+            <span id="posKicker" class="label">New problem</span>
+            <strong id="posTitle">White to play</strong>
+          </div>
+          <p id="posPrompt" class="pos-prompt"></p>
+          <div id="posChoices" class="pos-choices" hidden></div>
+          <button id="posRevealBtn" type="button" class="button primary" hidden>Show solution</button>
+          <div id="posSolution" class="pos-solution" hidden>
+            <div class="pos-sol-nav" role="group" aria-label="Step through the solution">
+              <button type="button" class="button secondary" data-posnav="start" title="Start position (Home)">⏮</button>
+              <button type="button" class="button secondary" data-posnav="prev" title="Back (←)">◀</button>
+              <button type="button" class="button secondary" data-posnav="next" title="Forward (→)">▶</button>
+              <button type="button" class="button secondary" data-posnav="end" title="End of line (End)">⏭</button>
+            </div>
+            <div id="posMoves" class="pos-moves"></div>
+            <div id="posLineEnd" class="pos-line-end" hidden>End of this line — use ◀ or ⏮ to go back.</div>
+            <div id="posMeta" class="pos-meta"></div>
+          </div>
+          <div id="posGrade" class="pos-grade" hidden>
+            <span class="label">How did you do?</span>
+            <div id="posGradeButtons" class="pos-grade-buttons"></div>
+            <small id="posGradeHint" class="pos-grade-hint"></small>
+          </div>
+        </section>
+
+        <div id="profileCard" class="profile-card empty-profile">
+          <strong id="profileName">No player profile</strong>
+          <span id="profileRating">Use Profile to set one up.</span>
+          <span id="profilePuzzleLevel"></span>
+          <span id="profilePositional"></span>
+          <span id="profileSet">No training set generated.</span>
+        </div>
+
+        <div class="stats-grid">
+          <div class="stat">
+            <span>Session completed</span>
+            <strong id="completedStat">0</strong>
+          </div>
+          <div class="stat">
+            <span>Accuracy</span>
+            <strong id="accuracyStat">—</strong>
+          </div>
+          <div class="stat">
+            <span>Median time</span>
+            <strong id="medianStat">—</strong>
+          </div>
+          <div class="stat">
+            <span>Session time</span>
+            <strong id="sessionTimer">0:00</strong>
+          </div>
+        </div>
+
+        </div>
+        <div class="dash-col dash-col-side">
+        <div id="planBox" class="principle-box">
+          <strong>Themes stay hidden while solving.</strong>
+          <p id="planText">The trainer stores first-pass results separately from later correction. Your current set is saved with the same puzzles and won’t change.</p>
+        </div>
+
+        <div class="history-head">
+          <h2>Recent attempts</h2>
+          <button id="clearDataBtn" class="text-button">Clear all data</button>
+        </div>
+        <div class="history-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Mode</th>
+                <th>Result</th>
+                <th>Puzzle</th>
+                <th>Theme</th>
+                <th>Time</th>
+              </tr>
+            </thead>
+            <tbody id="historyBody">
+              <tr><td colspan="5" class="empty">No attempts yet.</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="storage-note">
+          <strong>Data:</strong> attempts, first-display records, and correction-completion events are preserved until you explicitly clear them. Player profile, exact generated puzzle IDs, spaced-review state, progress-check schedules and results, archived sets, and configuration are included in full backups.
+        </div>
+        </div>
+        </div>
+      </aside>
+    </main>
+
+    <footer>
+      Intermezzo is free software under the GNU GPL v3 or later (see LICENSE.txt and THIRD_PARTY.md). Puzzles: 10,723 quality-filtered positions from the Lichess puzzle database (CC0). Board: Chessground. Analysis engine: Stockfish 19.
+    </footer>
+  </div>
+
+  <dialog id="gettingStartedDialog" class="settings-dialog help-dialog">
+    <div class="help-dialog-inner">
+      <div class="dialog-head">
+        <div>
+          <div class="eyebrow">Quick guide</div>
+          <h2>How to get started</h2>
+        </div>
+        <button id="closeGettingStartedBtn" type="button" class="dialog-close" aria-label="Close how to get started"><span class="close-icon" aria-hidden="true"></span></button>
+      </div>
+
+      <div class="help-intro">
+        <strong>What this trainer does</strong>
+        <p>This app is designed to build faster tactical pattern recognition. It gives you a balanced set of chess puzzles, keeps the tactical theme hidden while you solve, tracks your first-pass accuracy and solving time, and repeats the same set over several cycles, so that the patterns become automatic. Puzzles you miss are also scheduled for spaced review, while separate new puzzles are reserved for optional progress checks that measure improvement on positions you have not practiced.</p>
+      </div>
+
+      <ol class="help-steps">
+        <li>
+          <strong>Create your player profile</strong>
+          <p>Open <b>Profile</b>, optionally enter your name, choose the rating system you use, and enter your approximate rating.</p>
+        </li>
+        <li>
+          <strong>Choose how to set your puzzle difficulty</strong>
+          <div class="help-choice-grid">
+            <div class="help-choice">
+              <span class="help-choice-title">Use your rating</span>
+              <p>Choose <b>Generate set now</b>. The app estimates an appropriate puzzle level from the rating and rating system you entered, then creates a 240-puzzle training set.</p>
+            </div>
+            <div class="help-choice">
+              <span class="help-choice-title">Calibrate first <em>— recommended</em></span>
+              <p>Choose <b>Save &amp; calibrate</b>. You will solve 24 puzzles chosen adaptively around your estimated level. As you solve, the app adjusts the next puzzle difficulty to refine the level before you generate your 240-puzzle set.</p>
+            </div>
+          </div>
+        </li>
+        <li>
+          <strong>Choose whether to take a baseline progress check</strong>
+          <p>After a set is created, you may take 20 new puzzles outside the training set to establish your starting performance before Cycle 1. This is optional. If you begin training instead, the baseline check is skipped. Later progress checks become available after Cycles 2, 4, and 6; you may take them when due or continue normal training.</p>
+        </li>
+        <li>
+          <strong>Start training</strong>
+          <p>Choose <b>Start training</b> whenever you are ready. Solve each position normally. The theme is revealed only after the puzzle is finished. The same set is reused in later cycles so recognition can become faster and more automatic.</p>
+        </li>
+        <li>
+          <strong>Move to a new set when ready</strong>
+          <p>If your results on new progress-check puzzles become consistently strong and faster while your training set is mastered, the app recommends a new set. It first recalibrates with unseen puzzles, then creates a fresh 240-puzzle set. You can also choose to continue the current set.</p>
+        </li>
+      </ol>
+
+      <div class="help-intro help-modes">
+        <strong>Rating and analysis</strong>
+        <p><b>Reading your tactics rating.</b> It is the Lichess puzzle rating you solve about <b>80%</b> of the time, so it cannot be compared directly with a USCF or FIDE rating. Only a first attempt at a puzzle changes the rating; later reviews only drive the review schedule. On the player card, ± is the uncertainty (it narrows as you solve more) and ▲/▼ is the change from your starting estimate.</p>
+        <p><b>Analyze</b> opens an analysis board at any time. After answering, it shows the starting position with Stockfish running so you can test your own ideas. Before answering, it is a board for moving pieces (the attempt becomes unrated), and turning on the evaluation counts the puzzle as failed. The replay buttons beside the board (or the ← → Home End keys) step back and forward through the moves you have entered; playing a different move from an earlier point starts a new line from there.</p>
+      </div>
+
+      <div class="help-tip">
+        <strong>Tip:</strong> You can change board appearance, piece style, coordinates, auto-advance, session size, and other preferences under <b>Settings</b>.
+      </div>
+
+      <div class="dialog-actions dialog-actions-end">
+        <button id="helpOpenPlayerBtn" type="button" class="button secondary">Open player profile</button>
+        <button id="helpCloseBtn" type="button" class="button primary">Close</button>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog id="playerDialog" class="settings-dialog player-dialog">
+    <form id="playerForm" method="dialog">
+      <div class="dialog-head">
+        <div>
+          <div class="eyebrow">Player & Difficulty</div>
+          <h2>Player profile</h2>
+        </div>
+        <button id="closePlayerBtn" type="button" class="dialog-close" aria-label="Close player profile"><span class="close-icon" aria-hidden="true"></span></button>
+      </div>
+
+      <div class="player-grid">
+        <label>
+          <span>Name <small>(optional)</small></span>
+          <input id="playerNameSetting" name="playerName" maxlength="50" placeholder="Player" />
+        </label>
+        <label>
+          <span>Rating system</span>
+          <select id="ratingSystemSetting" name="ratingSystem">
+            <option value="USCF">USCF</option>
+            <option value="FIDE">FIDE</option>
+            <option value="Lichess Rapid">Lichess Rapid</option>
+            <option value="Lichess Blitz">Lichess Blitz</option>
+            <option value="Lichess Bullet">Lichess Bullet</option>
+            <option value="Lichess Classical">Lichess Classical</option>
+            <option value="Chess.com Rapid">Chess.com Rapid</option>
+            <option value="Chess.com Blitz">Chess.com Blitz</option>
+            <option value="Chess.com Bullet">Chess.com Bullet</option>
+            <option value="Other">Other / not listed</option>
+          </select>
+        </label>
+        <label>
+          <span>Approximate rating</span>
+          <input id="playerRatingSetting" name="playerRating" type="number" min="500" max="3000" step="25" value="2000" required />
+        </label>
+      </div>
+
+      <div class="calibration-note">
+        <strong>Calibration is recommended.</strong> For listed rating systems, the starting estimate first converts your rating to a common playing-strength scale using the <a href="https://chessgoals.com/rating-comparison/" target="_blank" rel="noopener">ChessGoals July 2026 comparison</a>. The trainer then maps that estimate to puzzle difficulty. A 24-puzzle calibration refines the level at which first-pass accuracy should be about 80%.
+      </div>
+
+      <div id="profileStatusBox" class="profile-status-box" hidden></div>
+
+      <div class="dialog-actions">
+        <button id="deleteProfileBtn" type="button" class="button ghost">Reset player & set</button>
+        <div class="dialog-actions-right">
+          <button id="saveProfileBtn" type="button" class="button secondary">Save profile</button>
+          <button id="profileQuickSetBtn" type="button" class="button secondary">Generate set now</button>
+          <button id="profileCalibrateBtn" type="button" class="button primary">Save & calibrate</button>
+        </div>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="ratingChangeDialog" class="settings-dialog compact-dialog">
+    <form method="dialog">
+      <div class="dialog-head">
+        <div>
+          <div class="eyebrow">Puzzle set</div>
+          <h2>Rating changed</h2>
+        </div>
+        <button id="closeRatingChangeBtn" type="button" class="dialog-close" aria-label="Close"><span class="close-icon" aria-hidden="true"></span></button>
+      </div>
+      <p id="ratingChangeText" class="dialog-copy">Your current puzzle set was generated for your previous rating. Would you like to create a new set for the updated rating?</p>
+      <div class="dialog-actions dialog-actions-end">
+        <button id="keepCurrentSetBtn" type="button" class="button secondary">Keep current set</button>
+        <button id="generateNewRatingSetBtn" type="button" class="button primary">Generate new set</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="settingsDialog" class="settings-dialog">
+    <form id="settingsForm" method="dialog">
+      <div class="dialog-head">
+        <div>
+          <div class="eyebrow">Trainer preferences</div>
+          <h2>Settings</h2>
+        </div>
+        <button id="closeSettingsBtn" type="button" class="dialog-close" aria-label="Close settings"><span class="close-icon" aria-hidden="true"></span></button>
+      </div>
+
+      <div class="settings-grid">
+        <fieldset>
+          <legend>Board</legend>
+          <label>
+            <span>Board color</span>
+            <select name="boardTheme" id="boardThemeSetting">
+              <option value="brown">Brown</option>
+              <option value="blue">Blue</option>
+              <option value="green">Green</option>
+              <option value="gray">Gray</option>
+              <option value="purple">Purple</option>
+              <option value="slate">Slate</option>
+            </select>
+          </label>
+          <label>
+            <span>Piece style</span>
+            <select name="pieceSet" id="pieceSetSetting">
+              <option value="cburnett">Cburnett</option>
+              <option value="modern">Modern SVG</option>
+              <option value="outline">Outline SVG</option>
+            </select>
+          </label>
+          <label>
+            <span>Coordinates</span>
+            <select name="coordinates" id="coordinatesSetting">
+              <option value="outside">Outside board</option>
+              <option value="inside">On squares</option>
+              <option value="off">Off</option>
+            </select>
+          </label>
+          <label>
+            <span>Board size</span>
+            <select name="boardSize" id="boardSizeSetting">
+              <option value="compact">Compact</option>
+              <option value="standard">Standard</option>
+              <option value="large">Large</option>
+              <option value="auto">Auto (recommended)</option>
+            </select>
+          </label>
+        </fieldset>
+
+        <fieldset>
+          <legend>Move input</legend>
+          <label>
+            <span>Input method</span>
+            <select name="moveInput" id="moveInputSetting">
+              <option value="both">Drag + click</option>
+              <option value="drag">Drag only</option>
+              <option value="click">Click only</option>
+            </select>
+          </label>
+          <label class="toggle-row"><span>Show legal-move dots</span><input type="checkbox" name="showDests" id="showDestsSetting" /></label>
+          <label class="toggle-row"><span>Highlight last move</span><input type="checkbox" name="lastMove" id="lastMoveSetting" /></label>
+          <label class="toggle-row"><span>Highlight check</span><input type="checkbox" name="checkHighlight" id="checkHighlightSetting" /></label>
+          <label>
+            <span>Move animation</span>
+            <select name="animation" id="animationSetting">
+              <option value="off">Off</option>
+              <option value="fast">Fast</option>
+              <option value="normal">Normal</option>
+            </select>
+          </label>
+        </fieldset>
+
+        <fieldset>
+          <legend>Training</legend>
+          <label>
+            <span>App appearance</span>
+            <select name="appearance" id="appearanceSetting">
+              <option value="system">System</option>
+              <option value="dark">Dark</option>
+              <option value="light">Light</option>
+            </select>
+          </label>
+          <label class="toggle-row"><span>Show puzzle timer while solving</span><input type="checkbox" name="showTimer" id="showTimerSetting" /></label>
+          <label class="toggle-row"><span>Reveal theme after solving</span><input type="checkbox" name="revealTheme" id="revealThemeSetting" /></label>
+          <label class="toggle-row"><span>Feedback sounds</span><input type="checkbox" name="sounds" id="soundsSetting" /></label>
+          <label>
+            <span>Training puzzles per session</span>
+            <select name="sessionSize" id="sessionSizeSetting">
+              <option value="10">10</option>
+              <option value="20">20</option>
+              <option value="30">30</option>
+              <option value="40">40</option>
+              <option value="60">60</option>
+              <option value="0">Finish the cycle</option>
+            </select>
+          </label>
+          <label>
+            <span>Auto-advance</span>
+            <select name="autoAdvanceMs" id="autoAdvanceSetting">
+              <option value="0">Manual</option>
+              <option value="1000">After 1 second</option>
+              <option value="2000">After 2 seconds</option>
+              <option value="3000">After 3 seconds</option>
+              <option value="4000">After 4 seconds</option>
+              <option value="5000" selected>After 5 seconds</option>
+            </select>
+          </label>
+        </fieldset>
+
+        <fieldset class="wide-fieldset" style="display:none" aria-hidden="true">
+          <legend>Unused</legend>
+          <label>
+            <span>Positional problems per session</span>
+            <select name="posSessionSize" id="posSessionSizeSetting">
+              <option value="5">5</option>
+              <option value="10">10</option>
+              <option value="15">15</option>
+              <option value="20">20</option>
+            </select>
+          </label>
+          <label>
+            <span title="Target for new problems relative to your positional rating">New-problem difficulty</span>
+            <select name="posDifficulty" id="posDifficultySetting">
+              <option value="easier">Easier (−175)</option>
+              <option value="standard">Standard (−75)</option>
+              <option value="harder">Harder (+25)</option>
+            </select>
+          </label>
+          <label>
+            <span>Active set limit</span>
+            <select name="posActiveCap" id="posActiveCapSetting">
+              <option value="15">15 problems</option>
+              <option value="25">25 problems</option>
+              <option value="40">40 problems</option>
+            </select>
+          </label>
+          <label>
+            <span>Mixed session size</span>
+            <select name="mixedSessionSize" id="mixedSessionSizeSetting">
+              <option value="10">10</option>
+              <option value="20">20</option>
+              <option value="30">30</option>
+              <option value="40">40</option>
+            </select>
+          </label>
+          <div class="source-block">
+            <span>Books</span>
+            <div id="posSourcesSetting" class="source-checks"></div>
+          </div>
+          <label>
+            <span>Positional share in mixed</span>
+            <select name="mixedPositionalShare" id="mixedShareSetting">
+              <option value="25">About 1 in 4</option>
+              <option value="33">About 1 in 3</option>
+              <option value="50">About 1 in 2</option>
+            </select>
+          </label>
+        </fieldset>
+      </div>
+
+      <div class="settings-note">Board orientation remains fixed to the side solving the puzzle. Themes are never shown before a puzzle is resolved.</div>
+      <div class="dialog-actions">
+        <button id="resetSettingsBtn" type="button" class="button ghost">Reset defaults</button>
+        <div class="dialog-actions-right">
+          <button id="cancelSettingsBtn" type="button" class="button secondary">Cancel</button>
+          <button id="saveSettingsBtn" type="submit" class="button primary">Save settings</button>
+        </div>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="promotionDialog" class="promotion-dialog">
+    <form method="dialog">
+      <h3>Promote to</h3>
+      <div class="promotion-grid cg-wrap">
+        <button value="q" data-promotion="q" aria-label="Queen" title="Queen"><piece class="promotion-piece"></piece></button>
+        <button value="r" data-promotion="r" aria-label="Rook" title="Rook"><piece class="promotion-piece"></piece></button>
+        <button value="b" data-promotion="b" aria-label="Bishop" title="Bishop"><piece class="promotion-piece"></piece></button>
+        <button value="n" data-promotion="n" aria-label="Knight" title="Knight"><piece class="promotion-piece"></piece></button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="candidate_bank.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

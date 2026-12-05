@@ -1,0 +1,10 @@
+# Changelog
+
+## 1.0.0 — 2026-12-05
+
+First public release of Intermezzo, a tactics-only chess trainer.
+
+- 240-puzzle training sets drawn from 10,723 Lichess puzzles, balanced across tactical themes and matched to the player's level.
+- Calibration, repeated cycles of the same set, spaced review of missed puzzles, and progress checks on unseen puzzles.
+- Analysis board with Stockfish 19 after each puzzle.
+- Works offline once loaded; progress is stored in the browser and can be exported and imported as a backup file.

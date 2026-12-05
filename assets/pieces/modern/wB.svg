@@ -1,0 +1,4 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+<style>:root{--accent2:#2b2b2b} *{vector-effect:non-scaling-stroke} .p{fill:#f6f3e7;stroke:#2b2b2b;stroke-width:3.2;stroke-linejoin:round;stroke-linecap:round}</style>
+<g class="p"><path d="M50 12 Q66 24 62 39 Q59 49 51 58 Q64 65 68 78 H32 Q36 65 49 58 Q41 49 38 39 Q34 24 50 12 Z"/><path d="M43 24 L58 41" fill="none" stroke="var(--accent2)" stroke-width="6" stroke-linecap="round"/><rect x="25" y="77" width="50" height="9" rx="3"/><rect x="19" y="86" width="62" height="8" rx="3"/></g>
+</svg>

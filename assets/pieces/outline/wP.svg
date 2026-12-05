@@ -1,0 +1,4 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+<style>:root{--accent2:#6f6b60} *{vector-effect:non-scaling-stroke} .p{fill:#fffdf5;stroke:#3a3935;stroke-width:4.3;stroke-linejoin:round;stroke-linecap:round}</style>
+<g class="p"><circle cx="50" cy="25" r="13"/><path d="M38 39 Q50 34 62 39 L68 68 H32 Z"/><path d="M27 69 H73 L79 86 H21 Z"/><rect x="17" y="86" width="66" height="8" rx="3"/></g><path d="M24 90 H76" fill="none" stroke="var(--accent2)" stroke-width="2.4" opacity=".8"/>
+</svg>
