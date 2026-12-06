@@ -3,8 +3,8 @@
 
   const CHESSGROUND_URL = 'https://cdn.jsdelivr.net/npm/@lichess-org/chessground@10.1.1/dist/chessground.min.js';
   const CHESSJS_URL = 'https://cdn.jsdelivr.net/npm/chess.js@1.4.0/dist/esm/chess.js';
-  const TRAINER_VERSION = '1.0.5';
-  const TRAINER_BUILD = '20261205-2215';
+  const TRAINER_VERSION = '1.0.6';
+  const TRAINER_BUILD = '20261205-2230';
   const SET_ALGORITHM_VERSION = 'wp-gen-5';
   const BANK = window.CTT_BANK || { version: 'missing', candidates: [] };
   const candidates = Array.isArray(BANK.candidates) ? BANK.candidates : [];
@@ -760,7 +760,7 @@
     if(pos?.viewer&&isPosCurrent()&&!pos.replay){posShowNode(pos.viewer.cur,false);return;}
     const turn=colorName(chess.turn()); const canMove=userCanMove&&!interactionLocked&&turn===solverColor;
     const hintShape=activeHintMove?uciParts(activeHintMove):null;
-    ground.set({fen:boardFen(),orientation:solverColor||'white',turnColor:turn,lastMove,coordinates:settings.coordinates!=='off',coordinatesOnSquares:settings.coordinates==='inside',animation:animationConfig(),movable:{free:false,color:canMove?solverColor:undefined,dests:canMove?legalDests():new Map(),showDests:settings.showDests,rookCastle:false,events:{after:onUserMove}},premovable:{enabled:false},draggable:{enabled:settings.moveInput==='both'||settings.moveInput==='drag',showGhost:true},selectable:{enabled:settings.moveInput==='both'||settings.moveInput==='click'},highlight:{lastMove:settings.lastMove,check:settings.checkHighlight},drawable:{enabled:true,autoShapes:hintShape?[{orig:hintShape.from,dest:hintShape.to,brush:'yellow'}]:(isPosCurrent()&&pos.hintSquare&&pos.phase==='solve'?[{orig:pos.hintSquare,brush:'yellow'}]:[])}});
+    ground.set({fen:boardFen(),orientation:solverColor||'white',turnColor:turn,lastMove,coordinates:settings.coordinates!=='off',coordinatesOnSquares:settings.coordinates==='inside',animation:animationConfig(),movable:{free:false,color:canMove?solverColor:undefined,dests:canMove?legalDests():new Map(),showDests:settings.showDests,rookCastle:false,events:{after:onUserMove}},premovable:{enabled:false},draggable:{enabled:settings.moveInput==='both'||settings.moveInput==='drag',showGhost:true},selectable:{enabled:settings.moveInput==='both'||settings.moveInput==='click'},highlight:{lastMove:settings.lastMove,check:settings.checkHighlight},drawable:{enabled:true,autoShapes:hintShape?[{orig:hintShape.from,dest:hintShape.to,brush:puzzleTimedOut?'green':'yellow'}]:(isPosCurrent()&&pos.hintSquare&&pos.phase==='solve'?[{orig:pos.hintSquare,brush:'yellow'}]:[])}});
   }
   function refreshBoardAfterUiChange({lastMove=null,userCanMove=false}={}) {
     // Chessground can be asked to render in the same task that closes a modal or
@@ -892,7 +892,7 @@
     syncBoard({userCanMove:false});el('nextPuzzleBtn').disabled=false;el('restartPuzzleBtn').disabled=true;scheduleAutoAdvance();renderStats();renderSessionControls();
   }
   // Time limit per tactics puzzle (Settings). When the puzzle clock reaches the limit the puzzle is marked as
-  // missed (if it was not already), the rest of the solution is played on the board, and the player presses
+  // missed (if it was not already), the correct move is shown with an arrow, the line is written out, and the player presses
   // Next puzzle to continue (auto-advance does not apply, so there is time to look at the answer).
   // The clock is the puzzle timer: it stops while the session is paused and does not apply to positional problems.
   function puzzleTimeLimitMs(){return (Number(settings.puzzleTimeLimitSec)||0)*1000;}
@@ -911,17 +911,19 @@
     clearAutoAdvance();if(opponentMoveTimer){window.clearTimeout(opponentMoveTimer);opponentMoveTimer=null;}
     if(promotionDialog?.open)promotionDialog.close();
     pendingPromotion=null;pendingOpponentReply=false;activeHintMove=null;clearBoardSelection();interactionLocked=true;
+    // If the opponent's reply was still on its way, play it now so the arrow is drawn for the solver's move.
+    let expiryLastMove=null;
+    while(solutionIndex%2===0&&solutionIndex<currentPuzzle.moves.length){const u=currentPuzzle.moves[solutionIndex],q=uciParts(u);if(!playUci(u))break;solutionIndex+=1;expiryLastMove=[q.from,q.to];}
     const alreadyMissed=Boolean(session.currentAttemptRecorded);
-    puzzleTimedOut=true;puzzleResolved=true;puzzleFinalElapsedMs=Math.round(currentElapsed());
+    puzzleTimedOut=true;puzzleResolved=true;puzzleFinalElapsedMs=Math.min(Math.round(currentElapsed()),puzzleTimeLimitMs());
     appendSessionEvent({eventId:uuid(),schemaVersion:1,eventType:'time-limit-expired',sessionId:session.id,mode:session.type,setId:currentSetId(),cycle:session.cycle||null,puzzleId:currentPuzzle.id,sessionPosition:session.position+1,solutionIndex,limitSec:Number(settings.puzzleTimeLimitSec),alreadyMissed,elapsedMs:puzzleFinalElapsedMs,createdAt:nowIso(),trainerVersion:TRAINER_VERSION});
     if(!alreadyMissed)logCurrentAttempt('failed',null,{timedOut:true});
     logCompletion();applyPuzzleCompletionEffects();session.resolvedCurrent=true;saveSession();
     const line=remainingSolutionSan();
     playFeedbackSound('bad');
-    setFeedback('bad',`<span class="fb-detail" style="font-size:.86rem;line-height:1.45"><strong>Time expired</strong> (${escapeHtml(timeLimitText())} limit). ${alreadyMissed?'The puzzle was already marked as missed.':'The puzzle is marked as missed.'}${line?` Solution: <strong>${escapeHtml(line)}</strong>`:''} &nbsp;•&nbsp; ${themeAfterSolve()} &nbsp;•&nbsp; rating ${currentPuzzle.rating}</span>`);
-    timeoutReveal={moves:currentPuzzle.moves.slice(solutionIndex),i:0};
-    syncBoard({userCanMove:false});el('nextPuzzleBtn').disabled=false;el('restartPuzzleBtn').disabled=true;renderStats();renderSessionControls();
-    opponentMoveTimer=window.setTimeout(playTimeoutReveal,settings.animation==='off'?350:700);
+    setFeedback('bad',`<span class="fb-detail" style="font-size:.86rem;line-height:1.45"><strong>Time expired</strong> (${escapeHtml(timeLimitText())} limit). ${alreadyMissed?'The puzzle was already marked as missed.':'The puzzle is marked as missed.'} The arrow shows the correct move.${line?` Solution: <strong>${escapeHtml(line)}</strong>`:''} &nbsp;•&nbsp; ${themeAfterSolve()} &nbsp;•&nbsp; rating ${currentPuzzle.rating}<br>The time limit can be changed in Settings.</span>`);
+    timeoutReveal=null;activeHintMove=currentPuzzle.moves[solutionIndex]||null;
+    syncBoard({lastMove:expiryLastMove,userCanMove:false});el('nextPuzzleBtn').disabled=false;el('restartPuzzleBtn').disabled=true;renderStats();renderSessionControls();
   }
   function playTimeoutReveal(){
     opponentMoveTimer=null;

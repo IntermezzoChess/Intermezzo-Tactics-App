@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.6 — 2026-12-05
+
+- When the time runs out, a green arrow shows the correct move on the position as it stands. The solution is no longer played out on the board; the full line is still written in the message.
+- The time-expired message says that the time limit can be changed in Settings.
+- The time shown after a timeout is the limit itself.
+
 ## 1.0.5 — 2026-12-05
 
 - The time-expired message uses the same text size as the information box beside the board.
