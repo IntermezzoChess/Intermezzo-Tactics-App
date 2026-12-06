@@ -3,8 +3,8 @@
 
   const CHESSGROUND_URL = 'https://cdn.jsdelivr.net/npm/@lichess-org/chessground@10.1.1/dist/chessground.min.js';
   const CHESSJS_URL = 'https://cdn.jsdelivr.net/npm/chess.js@1.4.0/dist/esm/chess.js';
-  const TRAINER_VERSION = '1.0.8';
-  const TRAINER_BUILD = '20261205-2255';
+  const TRAINER_VERSION = '1.0.9';
+  const TRAINER_BUILD = '20261205-2305';
   const SET_ALGORITHM_VERSION = 'wp-gen-5';
   const BANK = window.CTT_BANK || { version: 'missing', candidates: [] };
   const candidates = Array.isArray(BANK.candidates) ? BANK.candidates : [];
@@ -633,6 +633,7 @@
     due.sort((a,b)=>Date.parse(a.milestone.dueAt||0)-Date.parse(b.milestone.dueAt||0));return due;
   }
   function progressCheckDueCount(){return dueProgressChecks().length*PROGRESS_CHECK_SIZE;}
+  function progressCheckDueValue(){const due=dueProgressChecks();if(!due.length)return '0';if(due.length===1&&due[0].milestone.key==='baseline')return 'optional baseline check';return `${due.length*PROGRESS_CHECK_SIZE} puzzles`;}
   function progressCheckPlanStatusText(){const due=dueProgressChecks();if(!due.length)return 'progress check: 0 due';if(due.length===1&&due[0].milestone.key==='baseline')return 'optional baseline check available';return `progress check: ${due.length*PROGRESS_CHECK_SIZE} due`;}
   function activeScheduledProgressCheck(){
     refreshScheduledProgressChecks();
@@ -1969,7 +1970,7 @@
   function renderProfile(){
     const card=el('profileCard');el('profilePositional').textContent=posProblems.length?posRatingText():'';if(!profile){card.classList.add('empty-profile');el('profileName').textContent='No player profile';el('profileRating').textContent='Use Profile to set one up.';el('profilePuzzleLevel').textContent='';el('profileSet').textContent='No training set generated.';el('planText').textContent='Themes stay hidden. Create a profile, calibrate, and generate a personalized set.';renderModePlanText();return;}
     card.classList.remove('empty-profile');const name=profile.name||'Player';el('profileName').textContent=name;const target=profile.calibratedTarget||profile.initialTarget;el('profileRating').textContent=`${profile.ratingSystem} ${profile.rating} · training target ${target}${profile.calibratedTarget?' (calibrated)':' (estimate)'}`;const level=estimatePuzzleLevelFromAttempts();const delta=level.rounded-level.prior,arrow=delta>0?` ▲${delta}`:delta<0?` ▼${Math.abs(delta)}`:'';el('profilePuzzleLevel').textContent=tacticsRatingText(level);
-    if(profile.activeSet&&profile.trainingState){const st=profile.trainingState;el('profileSet').innerHTML=`${escapeHtml(cycleStandingText())}<i class="cycle-bar" aria-hidden="true">${cycleBarInner()}</i><span class="set-id" style="display:block;margin-top:6px">Tactics set: ${escapeHtml(profile.activeSet.id)} · ${profile.activeSet.size} puzzles</span>`;const due=dueReviews().length;const nFlag=flaggedPuzzleIds().size;el('planText').textContent=`Your current set is saved with the same puzzles and won’t change. ${due} spaced review${due===1?'':'s'} due now; ${progressCheckPlanStatusText()}.${nFlag?` ${nFlag} puzzle${nFlag===1?'':'s'} flagged as unsuitable.`:''}`; }
+    if(profile.activeSet&&profile.trainingState){const st=profile.trainingState;el('profileSet').innerHTML=`${escapeHtml(cycleStandingText())}<i class="cycle-bar" aria-hidden="true">${cycleBarInner()}</i><span class="set-id" style="display:block;margin-top:6px">Tactics set: ${escapeHtml(profile.activeSet.id)} · ${profile.activeSet.size} puzzles</span>`;const due=dueReviews().length;const nFlag=flaggedPuzzleIds().size;el('planText').innerHTML=`Spaced reviews due now: <b>${due}</b><br>Progress check due: <b>${escapeHtml(progressCheckDueValue())}</b>${nFlag?`<br>Flagged as unsuitable: <b>${nFlag}</b>`:''}`; }
     else{el('profileSet').textContent=profile.calibratedTarget?`Calibration target ${profile.calibratedTarget}; no set generated yet.`:'No training set generated yet.';el('planText').textContent='Calibration and training pools are kept separate. Calibration puzzles are excluded from future training and progress checks.';}
     renderModePlanText();placeProfileInfo();
   }

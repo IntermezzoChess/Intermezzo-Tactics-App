@@ -571,3 +571,7 @@ body.layout-wide .brand-icon { width:34px; height:34px; border-radius:7px; }
 .board-meta .timer-toggle { appearance:none; border:0; background:transparent; padding:0 2px; margin:0; font-family:inherit; font-size:.8em; font-weight:800; line-height:1; color:#ff5f52; cursor:pointer; flex:none; }
 .board-meta .timer-toggle:hover, .board-meta .timer-toggle:focus-visible { filter:brightness(1.25); }
 .board-meta .timer-toggle.is-hidden { color:var(--muted); font-weight:500; font-size:inherit; text-decoration:underline; }
+
+/* Plan box: status lines only (reviews due, progress check due). */
+#planBox #planText { margin:0; line-height:1.6; }
+#planBox #planText b { color:var(--text); font-weight:700; }
