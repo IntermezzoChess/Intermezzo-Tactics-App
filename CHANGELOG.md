@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.3 — 2026-12-05
+
+- Time limit for each tactics puzzle. The default is 1 minute; Settings offers No limit, 30 seconds, 1 minute, 90 seconds, 2, 3, and 5 minutes.
+- The puzzle timer counts down and turns amber for the last ten seconds.
+- When the time runs out the puzzle is marked as missed, the answer is played on the board and written out, and Next puzzle continues. Auto-advance does not apply after a timeout.
+- A puzzle already missed through a wrong move still ends at the limit, with the answer shown.
+- Pause stops the clock. Restart puzzle does not reset it.
+- Existing players get the 1-minute default the first time this version loads. Ratings earned under a time limit are not directly comparable with earlier untimed results.
+
 ## 1.0.2 — 2026-12-05
 
 - The Intermezzo™ icon now uses the brown board colours of the app's default theme and appears beside the name at the top of the screen.

@@ -561,3 +561,7 @@ body.layout-wide #anaNav { grid-area:nav; align-self:start; }
 body.layout-wide .topbar > .brand { align-items:center; flex-wrap:nowrap; gap:12px; }
 body.layout-wide .brand-text { display:flex; align-items:baseline; gap:14px; flex-wrap:wrap; min-width:0; }
 body.layout-wide .brand-icon { width:34px; height:34px; border-radius:7px; }
+
+/* Time limit per tactics puzzle: the puzzle timer counts down, turns amber in the last ten seconds and red when time has expired. */
+.board-meta strong.time-low { color:#e0a030; }
+.board-meta strong.time-out { color:#e06c5a; }

@@ -3,8 +3,8 @@
 
   const CHESSGROUND_URL = 'https://cdn.jsdelivr.net/npm/@lichess-org/chessground@10.1.1/dist/chessground.min.js';
   const CHESSJS_URL = 'https://cdn.jsdelivr.net/npm/chess.js@1.4.0/dist/esm/chess.js';
-  const TRAINER_VERSION = '1.0.2';
-  const TRAINER_BUILD = '20261205-1645';
+  const TRAINER_VERSION = '1.0.3';
+  const TRAINER_BUILD = '20261205-2145';
   const SET_ALGORITHM_VERSION = 'wp-gen-5';
   const BANK = window.CTT_BANK || { version: 'missing', candidates: [] };
   const candidates = Array.isArray(BANK.candidates) ? BANK.candidates : [];
@@ -116,6 +116,7 @@
     sounds: false,
     sessionSize: 10,
     autoAdvanceMs: 5000,
+    puzzleTimeLimitSec: 60,
     posSessionSize: 10,
     posDifficulty: 'standard',
     posActiveCap: 25,
@@ -126,6 +127,8 @@
   const BOARD_THEMES = ['brown','blue','green','gray','purple','slate'];
   const PIECE_SETS = ['cburnett','modern','outline'];
   const BOARD_SIZES = ['compact','standard','large','auto'];
+  // Time limit per tactics puzzle, in seconds. 0 = no limit.
+  const TIME_LIMITS = [0,30,60,90,120,180,300];
 
   let Chessground;
   let Chess;
@@ -145,6 +148,8 @@
   let puzzlePauseStartedPerf = 0;
   let puzzleResolved = false;
   let puzzleFinalElapsedMs = null;
+  let puzzleTimedOut = false;   // the current tactics puzzle ran out of time
+  let timeoutReveal = null;     // remaining solution moves still to be played on the board after a timeout
   let pendingPromotion = null;
   let interactionLocked = true;
   let ticker = null;
@@ -229,8 +234,11 @@
     // 40 remains selectable.
     let migratedSessionSize = Number(c.sessionSize);
     if (priorSettingsVersion < 9 && migratedSessionSize === 40) migratedSessionSize = 10;
+    // Time limit per tactics puzzle: new setting, default 1 minute. A profile saved before it existed gets the default.
+    const rawLimit = c.puzzleTimeLimitSec;
+    const limitGiven = (typeof rawLimit === 'number' || (typeof rawLimit === 'string' && rawLimit !== '')) && TIME_LIMITS.includes(Number(rawLimit));
     return {
-      settingsVersion: 9,
+      settingsVersion: 10,
       boardTheme: clampEnum(c.boardTheme, BOARD_THEMES, DEFAULT_SETTINGS.boardTheme),
       pieceSet: clampEnum(c.pieceSet, PIECE_SETS, DEFAULT_SETTINGS.pieceSet),
       coordinates: clampEnum(c.coordinates, ['outside','inside','off'], DEFAULT_SETTINGS.coordinates),
@@ -246,6 +254,7 @@
       sounds: typeof c.sounds === 'boolean' ? c.sounds : DEFAULT_SETTINGS.sounds,
       sessionSize: [0,10,20,30,40,60].includes(migratedSessionSize) ? migratedSessionSize : DEFAULT_SETTINGS.sessionSize,
       autoAdvanceMs: [0,1000,2000,3000,4000,5000].includes(migratedAutoAdvance) ? migratedAutoAdvance : DEFAULT_SETTINGS.autoAdvanceMs,
+      puzzleTimeLimitSec: limitGiven ? Number(rawLimit) : DEFAULT_SETTINGS.puzzleTimeLimitSec,
       posSessionSize: [5,10,15,20].includes(Number(c.posSessionSize)) ? Number(c.posSessionSize) : DEFAULT_SETTINGS.posSessionSize,
       posDifficulty: clampEnum(c.posDifficulty, ['easier','standard','harder'], DEFAULT_SETTINGS.posDifficulty),
       posActiveCap: [15,25,40].includes(Number(c.posActiveCap)) ? Number(c.posActiveCap) : DEFAULT_SETTINGS.posActiveCap,
@@ -781,12 +790,13 @@
   function playFeedbackSound(kind){if(!settings.sounds)return;try{const Ctx=window.AudioContext||window.webkitAudioContext;if(!Ctx)return;if(!audioContext)audioContext=new Ctx();if(audioContext.state==='suspended')audioContext.resume();const osc=audioContext.createOscillator(),gain=audioContext.createGain(),now=audioContext.currentTime;osc.type='sine';osc.frequency.value=kind==='bad'?220:kind==='complete'?660:440;gain.gain.setValueAtTime(.0001,now);gain.gain.exponentialRampToValueAtTime(.055,now+.012);gain.gain.exponentialRampToValueAtTime(.0001,now+.11);osc.connect(gain);gain.connect(audioContext.destination);osc.start(now);osc.stop(now+.12);}catch(e){console.debug(e);}}
 
   function currentSetId(){ return currentAssignment?.setId || session?.setId || profile?.activeSet?.id || null; }
-  function logCurrentAttempt(result,wrongMove=null){
+  function logCurrentAttempt(result,wrongMove=null,extra=null){
     if(!session||!currentPuzzle||session.currentAttemptRecorded)return session?.currentAttemptId||null;
     const elapsedMs=Math.round(currentElapsed()), snapshot=normalizeSettings(settings), id=uuid();
     const eligible=Boolean(session.currentFirstExposureEligible&&firstExposureModeEligible({mode:session.type,cycle:session.cycle}));
     const before=estimatePuzzleLevelFromAttempts();
     const a={attemptId:id,schemaVersion:5,puzzleKind:'tactic',sessionId:session.id,mode:session.type,setId:currentSetId(),cycle:session.cycle||null,progressMilestoneKey:session.progressMilestoneKey||null,calibrationPurpose:session.calibrationPurpose||null,setPosition:session.setPositionBase!=null?session.setPositionBase+session.position+1:null,sessionPosition:session.position+1,puzzleId:currentPuzzle.id,rating:currentPuzzle.rating,theme:currentAssignment.theme,lichessThemes:currentPuzzle.lichessThemes,result,wrongMove,elapsedMs,startedAt:puzzleStartIso,finishedAt:nowIso(),firstExposure:eligible,puzzleLevelEligible:eligible,puzzleLevelMethodVersion:PUZZLE_LEVEL_METHOD_VERSION,puzzleLevelBefore:eligible?before.rounded:null,settingsVersion:snapshot.settingsVersion,settingsProfile:settingsProfileId(snapshot),settingsJson:stableSettingsJson(snapshot),bankVersion:BANK.version,source:'Lichess CC0 puzzle database',trainerVersion:TRAINER_VERSION};
+    if(extra)Object.assign(a,extra);
     const projected=eligible?estimatePuzzleLevelFromAttempts([...getAttempts(),a]):before;
     a.puzzleLevelAfter=eligible?projected.rounded:null;a.puzzleLevelSampleAfter=eligible?projected.n:null;
     appendAttempt(a);session.currentFirstExposureEligible=false;session.currentAttemptRecorded=true;session.currentAttemptResult=result;session.currentAttemptId=id;saveSession();renderProfile();return id;
@@ -881,8 +891,51 @@
     else setFeedback('warn',`<strong>Corrected.</strong>&nbsp; First-pass result remains failed. ${themeAfterSolve()} &nbsp;•&nbsp; rating ${currentPuzzle.rating}`);
     syncBoard({userCanMove:false});el('nextPuzzleBtn').disabled=false;el('restartPuzzleBtn').disabled=true;scheduleAutoAdvance();renderStats();renderSessionControls();
   }
+  // Time limit per tactics puzzle (Settings). When the puzzle clock reaches the limit the puzzle is marked as
+  // missed (if it was not already), the rest of the solution is played on the board, and the player presses
+  // Next puzzle to continue (auto-advance does not apply, so there is time to look at the answer).
+  // The clock is the puzzle timer: it stops while the session is paused and does not apply to positional problems.
+  function puzzleTimeLimitMs(){return (Number(settings.puzzleTimeLimitSec)||0)*1000;}
+  function timeLimitActive(){return Boolean(puzzleTimeLimitMs()>0&&session?.active&&currentPuzzle&&!isPosCurrent()&&puzzleStartPerf);}
+  function timeLimitText(){const sec=Number(settings.puzzleTimeLimitSec)||0;return sec%60===0?`${sec/60}-minute`:`${sec}-second`;}
+  function remainingSolutionSan(){
+    const out=[];try{const c=new Chess(chess.fen());for(let i=solutionIndex;i<currentPuzzle.moves.length;i++){const m=uciParts(currentPuzzle.moves[i]),white=c.turn()==='w',n=c.moveNumber();const mv=c.move({from:m.from,to:m.to,promotion:m.promotion});if(!mv)break;out.push((white?`${n}.`:(out.length?'':`${n}...`))+mv.san);}}catch(e){console.debug(e);}
+    return out.join(' ');
+  }
+  function checkTimeLimit(){
+    if(!timeLimitActive()||session.paused||puzzleResolved||session.resolvedCurrent||puzzleTimedOut)return;
+    if(currentElapsed()>=puzzleTimeLimitMs())expireCurrentPuzzle();
+  }
+  function expireCurrentPuzzle(){
+    if(ana)anaExit();
+    clearAutoAdvance();if(opponentMoveTimer){window.clearTimeout(opponentMoveTimer);opponentMoveTimer=null;}
+    if(promotionDialog?.open)promotionDialog.close();
+    pendingPromotion=null;pendingOpponentReply=false;activeHintMove=null;clearBoardSelection();interactionLocked=true;
+    const alreadyMissed=Boolean(session.currentAttemptRecorded);
+    puzzleTimedOut=true;puzzleResolved=true;puzzleFinalElapsedMs=Math.round(currentElapsed());
+    appendSessionEvent({eventId:uuid(),schemaVersion:1,eventType:'time-limit-expired',sessionId:session.id,mode:session.type,setId:currentSetId(),cycle:session.cycle||null,puzzleId:currentPuzzle.id,sessionPosition:session.position+1,solutionIndex,limitSec:Number(settings.puzzleTimeLimitSec),alreadyMissed,elapsedMs:puzzleFinalElapsedMs,createdAt:nowIso(),trainerVersion:TRAINER_VERSION});
+    if(!alreadyMissed)logCurrentAttempt('failed',null,{timedOut:true});
+    logCompletion();applyPuzzleCompletionEffects();session.resolvedCurrent=true;saveSession();
+    const line=remainingSolutionSan();
+    playFeedbackSound('bad');
+    setFeedback('bad',`<strong>Time expired</strong> (${escapeHtml(timeLimitText())} limit). ${alreadyMissed?'The puzzle was already marked as missed.':'The puzzle is marked as missed.'}${line?` Solution: <strong>${escapeHtml(line)}</strong>`:''} &nbsp;•&nbsp; ${themeAfterSolve()} &nbsp;•&nbsp; rating ${currentPuzzle.rating}`);
+    timeoutReveal={moves:currentPuzzle.moves.slice(solutionIndex),i:0};
+    syncBoard({userCanMove:false});el('nextPuzzleBtn').disabled=false;el('restartPuzzleBtn').disabled=true;renderStats();renderSessionControls();
+    opponentMoveTimer=window.setTimeout(playTimeoutReveal,settings.animation==='off'?350:700);
+  }
+  function playTimeoutReveal(){
+    opponentMoveTimer=null;
+    if(!timeoutReveal||!session?.active||session.paused||ana||!currentPuzzle){return;}
+    const uci=timeoutReveal.moves[timeoutReveal.i];
+    if(!uci){timeoutReveal=null;return;}
+    const p=uciParts(uci),m=playUci(uci);
+    if(!m){timeoutReveal=null;return;}
+    timeoutReveal.i+=1;solutionIndex+=1;syncBoard({lastMove:[p.from,p.to],userCanMove:false});
+    if(timeoutReveal.i>=timeoutReveal.moves.length){timeoutReveal=null;return;}
+    opponentMoveTimer=window.setTimeout(playTimeoutReveal,settings.animation==='off'?500:900);
+  }
   function clearAutoAdvance(){if(autoAdvanceTimer)window.clearTimeout(autoAdvanceTimer);autoAdvanceTimer=null;}
-  function scheduleAutoAdvance(){clearAutoAdvance();if(!session?.active||session.paused||!puzzleResolved||!settings.autoAdvanceMs||isPosCurrent())return;autoAdvanceTimer=window.setTimeout(()=>{autoAdvanceTimer=null;advancePuzzle();},settings.autoAdvanceMs);}
+  function scheduleAutoAdvance(){clearAutoAdvance();if(!session?.active||session.paused||!puzzleResolved||puzzleTimedOut||!settings.autoAdvanceMs||isPosCurrent())return;autoAdvanceTimer=window.setTimeout(()=>{autoAdvanceTimer=null;advancePuzzle();},settings.autoAdvanceMs);}
 
   function sessionLabel(type){return ({training:'Training',calibration:'Calibration',review:'SRS review',transfer:'Progress check',positional:'Positional',mixed:'Mixed'})[type]||type;}
   function startSessionObject(s){
@@ -924,7 +977,7 @@
     session.paused=false;session.pausedAtEpochMs=null;
     if(puzzlePauseStartedPerf){puzzlePausedAccumulatedMs+=Math.max(0,performance.now()-puzzlePauseStartedPerf);puzzlePauseStartedPerf=0;}
     if(pausedOverlay)pausedOverlay.hidden=true;
-    if(puzzleResolved){interactionLocked=true;syncBoard({userCanMove:false});scheduleAutoAdvance();}
+    if(puzzleResolved){interactionLocked=true;syncBoard({userCanMove:false});if(timeoutReveal&&!isPosCurrent())opponentMoveTimer=window.setTimeout(playTimeoutReveal,400);else scheduleAutoAdvance();}
     else if(isPosCurrent()){
       interactionLocked=Boolean(pendingOpponentReply||pos.phase!=='solve'||pos.multipleChoice);syncBoard({userCanMove:!interactionLocked});renderPosPanel();
       if(pendingOpponentReply)opponentMoveTimer=window.setTimeout(posPlayReply,settings.animation==='off'?80:180);
@@ -965,7 +1018,7 @@
     appendSessionEvent({eventId:uuid(),schemaVersion:1,eventType:'session-ended',sessionId:session.id,mode:session.type,setId:currentSetId(),cycle:session.cycle||null,puzzleId:currentPuzzle?.id||null,sessionPosition:session.position+1,unfinishedPuzzle:unfinished,firstPassFailurePreserved:failureAlreadyRecorded,activeElapsedMs,createdAt:nowIso(),trainerVersion:TRAINER_VERSION});
     restoreUnusedSessionAssignments();
     session.active=false;session.endedEarly=true;session.completedAt=nowIso();session.activeElapsedMs=activeElapsedMs;session.paused=false;session.pausedAtEpochMs=null;
-    localStorage.removeItem(STORAGE.session);pendingSession=null;currentPuzzle=null;currentAssignment=null;pos=null;renderPosPanel();interactionLocked=true;puzzleResolved=false;puzzleFinalElapsedMs=null;pendingOpponentReply=false;puzzleStartPerf=0;puzzlePauseStartedPerf=0;puzzlePausedAccumulatedMs=0;
+    localStorage.removeItem(STORAGE.session);pendingSession=null;currentPuzzle=null;currentAssignment=null;pos=null;renderPosPanel();interactionLocked=true;puzzleResolved=false;puzzleFinalElapsedMs=null;puzzleTimedOut=false;timeoutReveal=null;pendingOpponentReply=false;puzzleStartPerf=0;puzzlePauseStartedPerf=0;puzzlePausedAccumulatedMs=0;
     if(pausedOverlay)pausedOverlay.hidden=true;el('nextPuzzleBtn').disabled=true;el('hintBtn').disabled=true;el('restartPuzzleBtn').disabled=true;activeHintMove=null;blankBoard();
     const done=getAttempts().filter(a=>a.sessionId===session.id).length,label=escapeHtml(sessionLabel(session.type));
     if(unfinished&&!failureAlreadyRecorded)setFeedback('neutral',`<strong>${label} session ended.</strong>&nbsp; ${done} completed puzzle${done===1?'':'s'} saved. The unfinished puzzle was not scored and stays available for a later session.`);
@@ -1039,7 +1092,7 @@
     session.position+=1;session.currentAttemptRecorded=false;session.currentAttemptResult=null;session.currentAttemptId=null;session.resolvedCurrent=false;session.completionRecorded=false;session.progressApplied=false;session.currentFirstExposureEligible=false;session.currentSeenMarkedPuzzleId=null;saveSession();loadCurrentPuzzle(true);
   }
   function finishSession(){
-    anaQuiet();clearAutoAdvance();if(opponentMoveTimer){window.clearTimeout(opponentMoveTimer);opponentMoveTimer=null;}const activeElapsedMs=sessionElapsedMs();appendSessionEvent({eventId:uuid(),schemaVersion:1,eventType:'session-completed',sessionId:session.id,mode:session.type,setId:currentSetId(),cycle:session.cycle||null,progressMilestoneKey:session.progressMilestoneKey||null,activeElapsedMs,createdAt:nowIso(),trainerVersion:TRAINER_VERSION});session.active=false;session.completedAt=nowIso();session.activeElapsedMs=activeElapsedMs;session.paused=false;session.pausedAtEpochMs=null;localStorage.removeItem(STORAGE.session);currentPuzzle=null;currentAssignment=null;pos=null;renderPosPanel();interactionLocked=true;puzzleResolved=false;puzzleFinalElapsedMs=null;pendingOpponentReply=false;puzzleStartPerf=0;puzzlePauseStartedPerf=0;puzzlePausedAccumulatedMs=0;if(pausedOverlay)pausedOverlay.hidden=true;el('nextPuzzleBtn').disabled=true;el('restartPuzzleBtn').disabled=true;el('flagPuzzleBtn').disabled=true;blankBoard();
+    anaQuiet();clearAutoAdvance();if(opponentMoveTimer){window.clearTimeout(opponentMoveTimer);opponentMoveTimer=null;}const activeElapsedMs=sessionElapsedMs();appendSessionEvent({eventId:uuid(),schemaVersion:1,eventType:'session-completed',sessionId:session.id,mode:session.type,setId:currentSetId(),cycle:session.cycle||null,progressMilestoneKey:session.progressMilestoneKey||null,activeElapsedMs,createdAt:nowIso(),trainerVersion:TRAINER_VERSION});session.active=false;session.completedAt=nowIso();session.activeElapsedMs=activeElapsedMs;session.paused=false;session.pausedAtEpochMs=null;localStorage.removeItem(STORAGE.session);currentPuzzle=null;currentAssignment=null;pos=null;renderPosPanel();interactionLocked=true;puzzleResolved=false;puzzleFinalElapsedMs=null;puzzleTimedOut=false;timeoutReveal=null;pendingOpponentReply=false;puzzleStartPerf=0;puzzlePauseStartedPerf=0;puzzlePausedAccumulatedMs=0;if(pausedOverlay)pausedOverlay.hidden=true;el('nextPuzzleBtn').disabled=true;el('restartPuzzleBtn').disabled=true;el('flagPuzzleBtn').disabled=true;blankBoard();
     if(session.type==='calibration'&&profile){
       const a=getAttempts().filter(x=>x.sessionId===session.id),estimated=estimateCalibrationTarget(a,session.calibrationInitialTarget||profile.initialTarget),purpose=session.calibrationPurpose||'initial';profile.calibratedTarget=estimated;profile.lastCalibration={completedAt:nowIso(),purpose,sourceSetId:session.calibrationSourceSetId||null,initialTarget:session.calibrationInitialTarget||profile.initialTarget,estimatedTarget:estimated,attemptIds:a.map(x=>x.attemptId)};delete profile.pendingCalibration;saveProfile();
       if(purpose==='next-set'){
@@ -1062,7 +1115,7 @@
   }
 
   function loadCurrentPuzzle(resetTimer=true){
-    activeHintMove=null;
+    activeHintMove=null;puzzleTimedOut=false;timeoutReveal=null;if(opponentMoveTimer){window.clearTimeout(opponentMoveTimer);opponentMoveTimer=null;}
     clearAutoAdvance();if(!session?.active)return;currentAssignment=session.assignments[session.position];
     if(currentAssignment?.kind==='positional'){loadPositionalProblem(resetTimer);return;}
     pos=null;renderPosPanel();currentPuzzle=candidateById.get(currentAssignment?.id);if(!currentPuzzle){setFeedback('bad','Puzzle data is missing from the candidate bank.');return;}
@@ -1176,7 +1229,7 @@
 
     solverColor=colorName(chess.turn());
     solutionIndex=1;
-    if(!preserveFailure){
+    if(!preserveFailure&&!(puzzleTimeLimitMs()>0)){
       puzzleStartPerf=performance.now();
       puzzleStartIso=nowIso();
       puzzlePausedAccumulatedMs=0;
@@ -1891,7 +1944,7 @@
     const idle=!session?.active;el('modeValue').hidden=false;el('trainingModeSelect').hidden=true;el('trainingModeSelect').value=getTrainingMode();
   }
   function renderStats(){const attempts=getAttempts(),sessionAttempts=session?attempts.filter(a=>a.sessionId===session.id):[];const completed=sessionAttempts.length,correct=sessionAttempts.filter(a=>a.result==='correct').length;el('completedStat').textContent=String(completed);el('accuracyStat').textContent=completed?`${(100*correct/completed).toFixed(1)}%`:'—';const med=median(sessionAttempts.map(a=>a.elapsedMs).filter(Number.isFinite));el('medianStat').textContent=med==null?'—':formatMs(med);}
-  function renderHistory(){const attempts=getAttempts().slice(-12).reverse(),body=el('historyBody');if(!attempts.length){body.innerHTML='<tr><td colspan="5" class="empty">No attempts yet.</td></tr>';return;}body.innerHTML=attempts.map(a=>{const isPos=isPosAttempt(a),partial=isPos&&a.result!=='correct'&&Number(a.score)>0;return `<tr><td>${escapeHtml(sessionLabel(a.mode||'training'))}</td><td class="${a.result==='correct'?'result-good':partial?'result-partial':'result-bad'}">${a.result==='correct'?'Correct':partial?'Partial':'Failed'}</td><td>${escapeHtml(isPos?`${posSourceShort(a.problemSource)} ${a.problemNumber}`:a.puzzleId)}</td><td>${settings.revealTheme?escapeHtml(isPos?(a.theme||''):canonicalTheme(a.theme||'')):'<span class="theme-hidden">Hidden</span>'}</td><td>${formatMs(isPos?(a.totalElapsedMs??a.elapsedMs):a.elapsedMs)}</td></tr>`;}).join('');}
+  function renderHistory(){const attempts=getAttempts().slice(-12).reverse(),body=el('historyBody');if(!attempts.length){body.innerHTML='<tr><td colspan="5" class="empty">No attempts yet.</td></tr>';return;}body.innerHTML=attempts.map(a=>{const isPos=isPosAttempt(a),partial=isPos&&a.result!=='correct'&&Number(a.score)>0;return `<tr><td>${escapeHtml(sessionLabel(a.mode||'training'))}</td><td class="${a.result==='correct'?'result-good':partial?'result-partial':'result-bad'}">${a.result==='correct'?'Correct':partial?'Partial':a.timedOut?'Timed out':'Failed'}</td><td>${escapeHtml(isPos?`${posSourceShort(a.problemSource)} ${a.problemNumber}`:a.puzzleId)}</td><td>${settings.revealTheme?escapeHtml(isPos?(a.theme||''):canonicalTheme(a.theme||'')):'<span class="theme-hidden">Hidden</span>'}</td><td>${formatMs(isPos?(a.totalElapsedMs??a.elapsedMs):a.elapsedMs)}</td></tr>`;}).join('');}
   // v0.6.15: where the player stands in the current cycle (count, percent, puzzles left, sessions left at the
   // current session size). trainingState.index advances per completed puzzle, so this is live during a session.
   function cycleStanding(){
@@ -2055,10 +2108,10 @@
   function pieceSetLabel(v){return({cburnett:'Cburnett',modern:'Modern SVG',outline:'Outline SVG'})[v]||v;}
   function resolvedAppearance(){if(settings.appearance!=='system')return settings.appearance;return window.matchMedia?.('(prefers-color-scheme: light)').matches?'light':'dark';}
   function applySettingsToUi(){document.documentElement.dataset.appearance=resolvedAppearance();updatePromotionChoices();for(const t of BOARD_THEMES)boardStage.classList.remove(`board-theme-${t}`);for(const p of PIECE_SETS)boardStage.classList.remove(`piece-set-${p}`);for(const s of BOARD_SIZES)boardStage.classList.remove(`board-size-${s}`);boardStage.classList.add(`board-theme-${settings.boardTheme}`,`piece-set-${settings.pieceSet}`,`board-size-${settings.boardSize}`);renderHistory();scheduleAutoBoardSize();if(ground&&chess){if(session?.paused)blankBoard();else syncBoard({userCanMove:!interactionLocked&&!puzzleResolved});}}
-  function populateSettingsForm(value=settings){const s=normalizeSettings(value);el('boardThemeSetting').value=s.boardTheme;el('pieceSetSetting').value=s.pieceSet;el('coordinatesSetting').value=s.coordinates;el('boardSizeSetting').value=s.boardSize;el('moveInputSetting').value=s.moveInput;el('showDestsSetting').checked=s.showDests;el('lastMoveSetting').checked=s.lastMove;el('checkHighlightSetting').checked=s.checkHighlight;el('animationSetting').value=s.animation;el('appearanceSetting').value=s.appearance;el('showTimerSetting').checked=s.showTimer;el('revealThemeSetting').checked=s.revealTheme;el('soundsSetting').checked=s.sounds;el('sessionSizeSetting').value=String(s.sessionSize);el('autoAdvanceSetting').value=String(s.autoAdvanceMs);el('posSessionSizeSetting').value=String(s.posSessionSize);el('posDifficultySetting').value=s.posDifficulty;el('posActiveCapSetting').value=String(s.posActiveCap);el('mixedSessionSizeSetting').value=String(s.mixedSessionSize);el('mixedShareSetting').value=String(s.mixedPositionalShare);renderSourceChecks(s.posSources);}
+  function populateSettingsForm(value=settings){const s=normalizeSettings(value);el('boardThemeSetting').value=s.boardTheme;el('pieceSetSetting').value=s.pieceSet;el('coordinatesSetting').value=s.coordinates;el('boardSizeSetting').value=s.boardSize;el('moveInputSetting').value=s.moveInput;el('showDestsSetting').checked=s.showDests;el('lastMoveSetting').checked=s.lastMove;el('checkHighlightSetting').checked=s.checkHighlight;el('animationSetting').value=s.animation;el('appearanceSetting').value=s.appearance;el('showTimerSetting').checked=s.showTimer;el('revealThemeSetting').checked=s.revealTheme;el('soundsSetting').checked=s.sounds;el('sessionSizeSetting').value=String(s.sessionSize);el('autoAdvanceSetting').value=String(s.autoAdvanceMs);el('timeLimitSetting').value=String(s.puzzleTimeLimitSec);el('posSessionSizeSetting').value=String(s.posSessionSize);el('posDifficultySetting').value=s.posDifficulty;el('posActiveCapSetting').value=String(s.posActiveCap);el('mixedSessionSizeSetting').value=String(s.mixedSessionSize);el('mixedShareSetting').value=String(s.mixedPositionalShare);renderSourceChecks(s.posSources);}
   function renderSourceChecks(selected){const box=el('posSourcesSetting');if(!box)return;const all=!selected?.length;box.innerHTML=POS_SOURCES.map(s=>`<label class="toggle-row source-check"><span>${escapeHtml(s.key)} <small>(${s.count})</small></span><input type="checkbox" value="${escapeHtml(s.key)}" ${all||selected.includes(s.key)?'checked':''} /></label>`).join('');}
   function readSourceChecks(){const box=el('posSourcesSetting');if(!box)return [];const on=[...box.querySelectorAll('input:checked')].map(i=>i.value);return (on.length===0||on.length===POS_SOURCES.length)?[]:on;}
-  function readSettingsForm(){return normalizeSettings({settingsVersion:9,boardTheme:el('boardThemeSetting').value,pieceSet:el('pieceSetSetting').value,coordinates:el('coordinatesSetting').value,boardSize:el('boardSizeSetting').value,moveInput:el('moveInputSetting').value,showDests:el('showDestsSetting').checked,lastMove:el('lastMoveSetting').checked,checkHighlight:el('checkHighlightSetting').checked,animation:el('animationSetting').value,appearance:el('appearanceSetting').value,showTimer:el('showTimerSetting').checked,revealTheme:el('revealThemeSetting').checked,sounds:el('soundsSetting').checked,sessionSize:Number(el('sessionSizeSetting').value),autoAdvanceMs:Number(el('autoAdvanceSetting').value),posSessionSize:Number(el('posSessionSizeSetting').value),posDifficulty:el('posDifficultySetting').value,posActiveCap:Number(el('posActiveCapSetting').value),mixedSessionSize:Number(el('mixedSessionSizeSetting').value),mixedPositionalShare:Number(el('mixedShareSetting').value),posSources:readSourceChecks()});}
+  function readSettingsForm(){return normalizeSettings({settingsVersion:10,boardTheme:el('boardThemeSetting').value,pieceSet:el('pieceSetSetting').value,coordinates:el('coordinatesSetting').value,boardSize:el('boardSizeSetting').value,moveInput:el('moveInputSetting').value,showDests:el('showDestsSetting').checked,lastMove:el('lastMoveSetting').checked,checkHighlight:el('checkHighlightSetting').checked,animation:el('animationSetting').value,appearance:el('appearanceSetting').value,showTimer:el('showTimerSetting').checked,revealTheme:el('revealThemeSetting').checked,sounds:el('soundsSetting').checked,sessionSize:Number(el('sessionSizeSetting').value),autoAdvanceMs:Number(el('autoAdvanceSetting').value),puzzleTimeLimitSec:Number(el('timeLimitSetting').value),posSessionSize:Number(el('posSessionSizeSetting').value),posDifficulty:el('posDifficultySetting').value,posActiveCap:Number(el('posActiveCapSetting').value),mixedSessionSize:Number(el('mixedSessionSizeSetting').value),mixedPositionalShare:Number(el('mixedShareSetting').value),posSources:readSourceChecks()});}
   function openSettings(){populateSettingsForm();settingsDialog.showModal();}
   function closeSettings(){if(settingsDialog.open)settingsDialog.close();}
   function openGettingStarted(){gettingStartedDialog.showModal();}
@@ -2082,10 +2135,10 @@
   function downloadBlob(filename,content,mime){const blob=new Blob([content],{type:mime}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=filename;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),500);}
   function closeDataMenu(){const m=document.querySelector('.data-menu');if(m)m.removeAttribute('open');}
 
-  function exportCsv(){const attempts=getAttempts();if(!attempts.length){alert('No attempts to export yet.');return;}const completions=new Map(getCompletions().map(c=>[c.attemptId,c]));const headers=['attemptId','schemaVersion','sessionId','mode','setId','cycle','progressMilestoneKey','calibrationPurpose','setPosition','sessionPosition','puzzleId','rating','theme','lichessThemes','result','wrongMove','elapsedMs','firstExposure','puzzleLevelEligible','puzzleLevelBefore','puzzleLevelAfter','puzzleLevelSampleAfter','puzzleLevelMethodVersion','completionTotalElapsedMs','correctionElapsedMs','startedAt','finishedAt','completedAt','settingsVersion','settingsProfile','settingsJson','bankVersion','source','trainerVersion','puzzleKind','problemSource','problemNumber','promptType','score','autoResult','selfGrade','movesPlayed','bookMove','choice','planText','totalElapsedMs','isReview','srsStageBefore','calibration','positionalRatingEligible','positionalRatingBefore','positionalRatingAfter','positionalRdAfter','problemRatingAfter'];const lines=[headers.join(',')];for(const a of attempts){const c=completions.get(a.attemptId)||{};const row={...a,completionTotalElapsedMs:c.totalElapsedMs,correctionElapsedMs:c.correctionElapsedMs,completedAt:c.completedAt};lines.push(headers.map(h=>toCsvCell(row[h])).join(','));}downloadBlob(`intermezzo-attempts-${new Date().toISOString().slice(0,10)}.csv`,lines.join('\r\n'),'text/csv;charset=utf-8');}
+  function exportCsv(){const attempts=getAttempts();if(!attempts.length){alert('No attempts to export yet.');return;}const completions=new Map(getCompletions().map(c=>[c.attemptId,c]));const headers=['attemptId','schemaVersion','sessionId','mode','setId','cycle','progressMilestoneKey','calibrationPurpose','setPosition','sessionPosition','puzzleId','rating','theme','lichessThemes','result','wrongMove','timedOut','elapsedMs','firstExposure','puzzleLevelEligible','puzzleLevelBefore','puzzleLevelAfter','puzzleLevelSampleAfter','puzzleLevelMethodVersion','completionTotalElapsedMs','correctionElapsedMs','startedAt','finishedAt','completedAt','settingsVersion','settingsProfile','settingsJson','bankVersion','source','trainerVersion','puzzleKind','problemSource','problemNumber','promptType','score','autoResult','selfGrade','movesPlayed','bookMove','choice','planText','totalElapsedMs','isReview','srsStageBefore','calibration','positionalRatingEligible','positionalRatingBefore','positionalRatingAfter','positionalRdAfter','problemRatingAfter'];const lines=[headers.join(',')];for(const a of attempts){const c=completions.get(a.attemptId)||{};const row={...a,completionTotalElapsedMs:c.totalElapsedMs,correctionElapsedMs:c.correctionElapsedMs,completedAt:c.completedAt};lines.push(headers.map(h=>toCsvCell(row[h])).join(','));}downloadBlob(`intermezzo-attempts-${new Date().toISOString().slice(0,10)}.csv`,lines.join('\r\n'),'text/csv;charset=utf-8');}
   function exportJson(){const backup={backupSchemaVersion:7,exportedAt:nowIso(),trainerVersion:TRAINER_VERSION,bankVersion:BANK.version,positionalBankVersion:POS_BANK.version,positional:getPosState(),trainingMode:getTrainingMode(),settings,profile,attempts:getAttempts(),completions:getCompletions(),events:getEvents(),seen:getSeen(),flags:getFlags(),session:session?.active?session:pendingSession};downloadBlob(`intermezzo-backup-${new Date().toISOString().slice(0,10)}.json`,JSON.stringify(backup,null,2),'application/json');}
   async function importJsonFile(file){try{const data=JSON.parse(await file.text());if(!data||!Array.isArray(data.attempts))throw new Error('Not a recognized Intermezzo backup.');if(!confirm('Import this backup and replace the trainer data currently stored in this browser?'))return;localStorage.setItem(STORAGE.attempts,JSON.stringify(data.attempts||[]));localStorage.setItem(STORAGE.completions,JSON.stringify(data.completions||[]));localStorage.setItem(STORAGE.events,JSON.stringify(data.events||[]));localStorage.setItem(STORAGE.seen,JSON.stringify(data.seen||[]));if(Array.isArray(data.flags))localStorage.setItem(STORAGE.flags,JSON.stringify(data.flags));if(data.positional&&typeof data.positional==='object')localStorage.setItem(STORAGE.positional,JSON.stringify(data.positional));else localStorage.removeItem(STORAGE.positional);if(data.trainingMode)setTrainingMode(data.trainingMode);posRatingCache={key:null,value:null};if(data.settings){settings=normalizeSettings(data.settings);saveSettings();}profile=normalizeProfile(data.profile||null);saveProfile();if(data.session?.active)localStorage.setItem(STORAGE.session,JSON.stringify(data.session));else localStorage.removeItem(STORAGE.session);pendingSession=loadStoredSession();session=null;applySettingsToUi();renderAll();alert('Backup imported.');}catch(e){alert(`Could not import backup: ${e.message}`);}finally{el('importJsonFile').value='';}}
-  function clearAllData(){if(!confirm('Delete ALL locally stored attempts, completion events, player/set plan and current session? Settings will be kept. Export a backup first if you may want the data later.'))return;clearAutoAdvance();for(const k of [STORAGE.attempts,STORAGE.completions,STORAGE.events,STORAGE.seen,STORAGE.session,STORAGE.profile,STORAGE.positional])localStorage.removeItem(k);posRatingCache={key:null,value:null};pos=null;renderPosPanel();profile=null;session=null;pendingSession=null;currentPuzzle=null;currentAssignment=null;interactionLocked=true;puzzleResolved=false;puzzleFinalElapsedMs=null;pendingOpponentReply=false;puzzleStartPerf=0;puzzlePauseStartedPerf=0;puzzlePausedAccumulatedMs=0;if(pausedOverlay)pausedOverlay.hidden=true;feedbackEl.hidden=true;el('nextPuzzleBtn').disabled=true;el('hintBtn').disabled=true;el('restartPuzzleBtn').disabled=true;activeHintMove=null;if(ground)ground.set({fen:'8/8/8/8/8/8/8/8',movable:{color:undefined,dests:new Map()}});renderAll();}
+  function clearAllData(){if(!confirm('Delete ALL locally stored attempts, completion events, player/set plan and current session? Settings will be kept. Export a backup first if you may want the data later.'))return;clearAutoAdvance();for(const k of [STORAGE.attempts,STORAGE.completions,STORAGE.events,STORAGE.seen,STORAGE.session,STORAGE.profile,STORAGE.positional])localStorage.removeItem(k);posRatingCache={key:null,value:null};pos=null;renderPosPanel();profile=null;session=null;pendingSession=null;currentPuzzle=null;currentAssignment=null;interactionLocked=true;puzzleResolved=false;puzzleFinalElapsedMs=null;puzzleTimedOut=false;timeoutReveal=null;pendingOpponentReply=false;puzzleStartPerf=0;puzzlePauseStartedPerf=0;puzzlePausedAccumulatedMs=0;if(pausedOverlay)pausedOverlay.hidden=true;feedbackEl.hidden=true;el('nextPuzzleBtn').disabled=true;el('hintBtn').disabled=true;el('restartPuzzleBtn').disabled=true;activeHintMove=null;if(ground)ground.set({fen:'8/8/8/8/8/8/8/8',movable:{color:undefined,dests:new Map()}});renderAll();}
 
   // v0.6.9 puzzle rating in the board header. In mixed mode it stays hidden until the first move, because the
   // tactics and positional rating scales would otherwise give the puzzle type away.
@@ -2098,7 +2151,7 @@
     const r=Number(currentPuzzle.rating);
     return Number.isFinite(r)?String(Math.round(r)):'—';
   }
-  function tick(){const rv=el('puzzleRatingValue');if(rv){const t=puzzleRatingText();if(rv.textContent!==t)rv.textContent=t;}if(currentPuzzle&&session?.active&&puzzleStartPerf){const elapsed=puzzleResolved&&Number.isFinite(puzzleFinalElapsedMs)?puzzleFinalElapsedMs:currentElapsed();el('puzzleTimer').textContent=(settings.showTimer||puzzleResolved)?formatMs(elapsed):'Hidden';}else el('puzzleTimer').textContent='0:00';if(session)el('sessionTimer').textContent=formatSessionMs(Number.isFinite(session.activeElapsedMs)&&!session.active?session.activeElapsedMs:sessionElapsedMs());else el('sessionTimer').textContent='0:00';}
+  function tick(){const rv=el('puzzleRatingValue');if(rv){const t=puzzleRatingText();if(rv.textContent!==t)rv.textContent=t;}if(currentPuzzle&&session?.active&&puzzleStartPerf){const elapsed=puzzleResolved&&Number.isFinite(puzzleFinalElapsedMs)?puzzleFinalElapsedMs:currentElapsed();const pt=el('puzzleTimer'),limitMs=puzzleTimeLimitMs(),counting=limitMs>0&&!isPosCurrent()&&!puzzleResolved;let txt=(settings.showTimer||puzzleResolved)?formatMs(elapsed):'Hidden';if(counting&&settings.showTimer)txt=`${formatMs(Math.max(0,limitMs-elapsed)+999-((Math.max(0,limitMs-elapsed)+999)%1000))} left`;if(puzzleResolved&&puzzleTimedOut)txt=`${formatMs(elapsed)} · expired`;pt.textContent=txt;pt.classList.toggle('time-low',counting&&limitMs-elapsed<=10000);pt.classList.toggle('time-out',Boolean(puzzleResolved&&puzzleTimedOut));checkTimeLimit();}else{el('puzzleTimer').textContent='0:00';el('puzzleTimer').classList.remove('time-low','time-out');}if(session)el('sessionTimer').textContent=formatSessionMs(Number.isFinite(session.activeElapsedMs)&&!session.active?session.activeElapsedMs:sessionElapsedMs());else el('sessionTimer').textContent='0:00';}
 
   function bindUi(){
     el('gettingStartedBtn').addEventListener('click',openGettingStarted);el('closeGettingStartedBtn').addEventListener('click',closeGettingStarted);el('helpCloseBtn').addEventListener('click',closeGettingStarted);el('helpOpenPlayerBtn').addEventListener('click',openPlayerFromHelp);el('playerBtn').addEventListener('click',openPlayer);el('setupPlayerBtn').addEventListener('click',openPlayer);el('settingsBtn').addEventListener('click',openSettings);el('resumeSessionBtn').addEventListener('click',resumeSavedSession);el('startNewSessionBtn').addEventListener('click',startNewSessionFromSaved);el('startTrainingBtn').addEventListener('click',startTrainingSession);el('nextCycleBtn').addEventListener('click',startNextCycle);el('startCalibrationBtn').addEventListener('click',()=>startCalibration({purpose:'initial'}));el('generateSetBtn').addEventListener('click',generateSetFromHome);el('startReviewBtn').addEventListener('click',startReviewSession);el('startTransferBtn').addEventListener('click',startProgressCheckSession);el('nextPuzzleBtn').addEventListener('click',advancePuzzle);el('restartPuzzleBtn').addEventListener('click',restartCurrentPuzzle);el('flagPuzzleBtn').addEventListener('click',flagCurrentPuzzle);el('hintBtn').addEventListener('click',showHint);el('pauseSessionBtn').addEventListener('click',togglePauseSession);el('endSessionBtn').addEventListener('click',endSessionEarly);el('exportCsvBtn').addEventListener('click',exportCsv);el('exportJsonBtn').addEventListener('click',exportJson);el('importJsonBtn').addEventListener('click',()=>el('importJsonFile').click());el('importJsonFile').addEventListener('change',e=>{const f=e.target.files?.[0];if(f)importJsonFile(f);});el('clearDataBtn').addEventListener('click',clearAllData);

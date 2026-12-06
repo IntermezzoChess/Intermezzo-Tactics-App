@@ -23,6 +23,7 @@ Progress is stored only in your own browser, on your own computer. Nothing is se
 - 10,723 puzzles selected from the Lichess puzzle database (CC0).
 - Training sets of 240 puzzles, balanced across tactical themes; the theme stays hidden until the puzzle is finished.
 - Calibration, training cycles, spaced review, and progress checks on puzzles you have not practiced.
+- A time limit for each puzzle, one minute by default and adjustable or off under Settings. When it runs out the answer is shown and the puzzle counts as missed.
 - Analysis board with Stockfish 19.
 - Board themes and two bundled piece sets.
 
