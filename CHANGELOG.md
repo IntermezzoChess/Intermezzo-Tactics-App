@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.7 — 2026-12-05
+
+- With the clock hidden, the box reads "Timer hidden" with a "show" link in the same text size. The truncated "Hid…" value is gone.
+
 ## 1.0.6 — 2026-12-05
 
 - When the time runs out, a green arrow shows the correct move on the position as it stands. The solution is no longer played out on the board; the full line is still written in the message.
