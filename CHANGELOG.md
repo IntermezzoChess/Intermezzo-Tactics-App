@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.8 — 2026-12-05
+
+- The time-expired message has the same text size and line spacing as the information box below it, and ends "Time limit can be changed in Settings."
+- A hidden clock stays hidden after the puzzle ends, so the box no longer shows a truncated time beside "show". The time taken still appears in the result message.
+- In the information box, the cycle progress comes first and the tactics set name is on its own line at the bottom.
+
 ## 1.0.7 — 2026-12-05
 
 - With the clock hidden, the box reads "Timer hidden" with a "show" link in the same text size. The truncated "Hid…" value is gone.
