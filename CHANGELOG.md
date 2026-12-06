@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.12 — 2026-12-05
+
+- With the clock hidden, the timer box also reads "Timer hidden / show" on the home screen and after a session ends; it showed a truncated "0:…" there.
+- The timer box label is "Time" (or "Time left" while counting down), so the value and the ✕ fit at larger text sizes.
+- The data note is one plain sentence pair: "Data is saved on this device only and kept until you clear it. Full backups include everything."
+
 ## 1.0.11 — 2026-12-05
 
 - The data note under Recent attempts is shortened to: "Data: saved on this device only and kept until you clear it. Full backups include everything."
