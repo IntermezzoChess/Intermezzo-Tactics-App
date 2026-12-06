@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.10 — 2026-12-05
+
+- The data note under Recent attempts ends with "All data is saved locally only."
+
 ## 1.0.9 — 2026-12-05
 
 - The box at the top of the Player & plan panel now shows two status lines, "Spaced reviews due now" and "Progress check due", in place of the heading and explanatory sentence. A third line appears when puzzles have been flagged as unsuitable.
