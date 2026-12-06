@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.11 — 2026-12-05
+
+- The data note under Recent attempts is shortened to: "Data: saved on this device only and kept until you clear it. Full backups include everything."
+
 ## 1.0.10 — 2026-12-05
 
 - The data note under Recent attempts ends with "All data is saved locally only."
