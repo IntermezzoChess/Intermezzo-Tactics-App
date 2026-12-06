@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.5 — 2026-12-05
+
+- The time-expired message uses the same text size as the information box beside the board.
+- The control that hides the clock is a brighter red ✕ and keeps its colours even if the browser is holding an older stylesheet.
+- While the clock is counting down the box is labelled "Time left" and shows the time alone, so it fits at larger text sizes.
+
 ## 1.0.4 — 2026-12-05
 
 - A small red × in the Puzzle time box hides the clock; "show" brings it back. It is the same choice as "Show puzzle timer while solving" in Settings. Hiding the clock does not turn the time limit off.
