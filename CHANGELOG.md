@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.4 — 2026-12-05
+
+- A small red × in the Puzzle time box hides the clock; "show" brings it back. It is the same choice as "Show puzzle timer while solving" in Settings. Hiding the clock does not turn the time limit off.
+
 ## 1.0.3 — 2026-12-05
 
 - Time limit for each tactics puzzle. The default is 1 minute; Settings offers No limit, 30 seconds, 1 minute, 90 seconds, 2, 3, and 5 minutes.
